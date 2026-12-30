@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, Clock3, Download, ExternalLink, Eye, FileCheck2, Mail, MessageCircle, Plus, RefreshCw, Search, Send, UserRound, XCircle } from 'lucide-react';
 import FinanceLayout from '../components/finance/FinanceLayout.jsx';
 import { formatarMoeda } from '../components/finance/storage.js';
-import { createClient, listClients } from '../services/clientService.js';
+import { createClient, listClients, updateClient } from '../services/clientService.js';
 import { downloadContractPdf, generateContractPdf } from '../services/contractPdfService.js';
 import { listStoredContracts, saveLocalContract, sendContractToAutentique, syncAutentiqueContracts } from '../services/autentiqueService.js';
 import './ContratosPage.css';
@@ -161,6 +161,7 @@ export default function ContratosPage() {
   const [mostrarCadastroCliente, setMostrarCadastroCliente] = useState(false);
   const [novoCliente, setNovoCliente] = useState(EMPTY_CLIENT);
   const [salvandoCliente, setSalvandoCliente] = useState(false);
+  const [salvandoDocumento, setSalvandoDocumento] = useState(false);
 
   async function carregarTudo() {
     setCarregando(true);
@@ -209,6 +210,25 @@ export default function ContratosPage() {
       setMensagem(error.message || 'Não foi possível cadastrar o cliente.');
     } finally {
       setSalvandoCliente(false);
+    }
+  };
+
+  const salvarDocumentoCliente = async () => {
+    const client = clientes.find((item) => item.id === form.clientId);
+    if (!client) return setMensagem('Selecione um cliente cadastrado antes de salvar o CPF/CNPJ.');
+    const documento = String(form.clientDocument || '').trim();
+    if (!documento) return setMensagem('Informe o CPF/CNPJ antes de salvar.');
+    setSalvandoDocumento(true);
+    setMensagem('Salvando CPF/CNPJ no cadastro do cliente...');
+    try {
+      const updated = await updateClient(client.id, { ...client, document: documento });
+      setClientes((current) => current.map((item) => item.id === updated.id ? updated : item));
+      setForm((current) => ({ ...current, clientDocument: updated.document || documento }));
+      setMensagem('CPF/CNPJ salvo no cadastro do cliente e disponível para os próximos contratos.');
+    } catch (error) {
+      setMensagem(error.message || 'Não foi possível salvar o CPF/CNPJ no cadastro.');
+    } finally {
+      setSalvandoDocumento(false);
     }
   };
 
@@ -324,7 +344,13 @@ export default function ContratosPage() {
         </div>}
 
         <label className="finance-field"><span>Nome</span><input value={form.clientName} readOnly /></label>
-        <label className="finance-field"><span>CPF/CNPJ</span><input value={form.clientDocument} readOnly /></label>
+        <label className="finance-field"><span>CPF/CNPJ</span><input name="clientDocument" value={form.clientDocument} onChange={atualizar} placeholder="Digite o CPF ou CNPJ do cliente" /></label>
+        {form.clientId ? <div className="finance-field finance-field-wide">
+          <button className="finance-secondary-button" type="button" disabled={salvandoDocumento || !form.clientDocument.trim()} onClick={salvarDocumentoCliente} style={{ width:'100%', justifyContent:'center' }}>
+            {salvandoDocumento ? 'Salvando CPF/CNPJ...' : 'Salvar CPF/CNPJ no cadastro do cliente'}
+          </button>
+          <small style={{ display:'block', marginTop:6, color:'#64748b' }}>O documento também será utilizado na geração deste contrato. Ao salvar, ficará atualizado para os próximos contratos.</small>
+        </div> : null}
         <label className="finance-field"><span>WhatsApp</span><input value={form.clientPhone} readOnly /></label>
         <label className="finance-field"><span>E-mail</span><input value={form.clientEmail} readOnly /></label>
         <label className="finance-field finance-field-wide"><span>Local da instalação</span><input name="installationAddress" value={form.installationAddress} onChange={atualizar} /></label>
